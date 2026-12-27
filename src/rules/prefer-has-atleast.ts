@@ -89,24 +89,17 @@ export default ESLintUtils.RuleCreator(getDocsUrl)<Options, MessageIds>({
 
       let targetNumber: number;
 
+      // Array lengths are integers, so use the smallest length that passes.
       switch (operator) {
-        case ">=": {
-          targetNumber = numberValue;
-
-          break;
-        }
-        case ">": {
-          targetNumber = numberValue + 1;
-
-          break;
-        }
+        case ">=":
         case "<=": {
-          targetNumber = numberValue;
+          targetNumber = Math.ceil(numberValue);
 
           break;
         }
+        case ">":
         case "<": {
-          targetNumber = numberValue - 1;
+          targetNumber = Math.floor(numberValue) + 1;
 
           break;
         }
@@ -119,9 +112,15 @@ export default ESLintUtils.RuleCreator(getDocsUrl)<Options, MessageIds>({
         node,
         messageId: "prefer-has-atleast",
         fix(fixer) {
+          const arrayText = sourceCode.getText(arrayNode);
+          const arrayArgument =
+            arrayNode.type === AST_NODE_TYPES.SequenceExpression
+              ? `(${arrayText})`
+              : arrayText;
+
           return fixer.replaceText(
             node,
-            `R.hasAtLeast(${targetNumber.toString()}, ${sourceCode.getText(arrayNode)})`,
+            `R.hasAtLeast(${arrayArgument}, ${targetNumber.toString()})`,
           );
         },
       });

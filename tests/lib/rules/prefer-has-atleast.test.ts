@@ -32,10 +32,26 @@ await run({
   invalid: [
     ...[
       // Array length comparisons
-      "arr.length >= 3",
-      "arr.length > 2",
-      "3 <= arr.length",
-      "2 < arr.length",
+      { code: "arr.length >= 3", output: "R.hasAtLeast(arr, 3)" },
+      { code: "arr.length > 2", output: "R.hasAtLeast(arr, 3)" },
+      { code: "3 <= arr.length", output: "R.hasAtLeast(arr, 3)" },
+      { code: "2 < arr.length", output: "R.hasAtLeast(arr, 3)" },
+      { code: "arr.length >= 0", output: "R.hasAtLeast(arr, 0)" },
+      { code: "arr.length > 0", output: "R.hasAtLeast(arr, 1)" },
+      { code: "0 <= arr.length", output: "R.hasAtLeast(arr, 0)" },
+      { code: "0 < arr.length", output: "R.hasAtLeast(arr, 1)" },
+      { code: "arr.length >= 2.5", output: "R.hasAtLeast(arr, 3)" },
+      { code: "arr.length > 2.5", output: "R.hasAtLeast(arr, 3)" },
+      { code: "2.5 <= arr.length", output: "R.hasAtLeast(arr, 3)" },
+      { code: "2.5 < arr.length", output: "R.hasAtLeast(arr, 3)" },
+      {
+        code: "(calls++, arr).length > 1",
+        output: "R.hasAtLeast((calls++, arr), 2)",
+      },
+      {
+        code: "1 < (calls++, arr).length",
+        output: "R.hasAtLeast((calls++, arr), 2)",
+      },
     ]
       .map(withDefaultPragma)
       .map(toErrorObject),
