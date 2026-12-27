@@ -5,6 +5,7 @@
 import { isEmpty, isNumber } from "lodash-es";
 import {
   AST_NODE_TYPES,
+  ASTUtils,
   ESLintUtils,
   type TSESTree,
 } from "@typescript-eslint/utils";
@@ -27,6 +28,7 @@ function isArrayLengthProperty(
 ): node is TSESTree.MemberExpression {
   return (
     node.type === AST_NODE_TYPES.MemberExpression &&
+    !node.computed &&
     node.property.type === AST_NODE_TYPES.Identifier &&
     node.property.name === "length"
   );
@@ -64,6 +66,71 @@ export default ESLintUtils.RuleCreator(getDocsUrl)<Options, MessageIds>({
   create(context) {
     const { sourceCode } = context;
     const remedaContext = getRemedaContext(context);
+
+    const remedaImports = sourceCode.ast.body.flatMap((statement) => {
+      return statement.type === AST_NODE_TYPES.ImportDeclaration &&
+        statement.source.value === "remeda" &&
+        statement.importKind !== "type"
+        ? statement.specifiers
+        : [];
+    });
+
+    function getHasAtLeastCallee(node: TSESTree.BinaryExpression) {
+      const scope = sourceCode.getScope(node);
+
+      // An import can be shadowed at the comparison site.
+      for (const specifier of remedaImports) {
+        const { name } = specifier.local;
+
+        if (ASTUtils.findVariable(scope, name)?.defs[0]?.node !== specifier) {
+          continue;
+        }
+
+        if (specifier.type === AST_NODE_TYPES.ImportNamespaceSpecifier) {
+          return `${name}.hasAtLeast`;
+        }
+        if (
+          specifier.type === AST_NODE_TYPES.ImportSpecifier &&
+          specifier.importKind !== "type" &&
+          specifier.imported.type === AST_NODE_TYPES.Identifier &&
+          specifier.imported.name === "hasAtLeast"
+        ) {
+          return name;
+        }
+      }
+
+      const binding = ASTUtils.findVariable(scope, "R");
+
+      if (binding && isEmpty(binding.defs) && remedaContext.pragma === "R") {
+        return "R.hasAtLeast";
+      }
+
+      const declaration = binding?.defs[0]?.node;
+
+      if (
+        declaration?.type !== AST_NODE_TYPES.VariableDeclarator ||
+        declaration.id.type !== AST_NODE_TYPES.Identifier ||
+        declaration.parent.kind !== "const" ||
+        declaration.range[1] > node.range[0]
+      ) {
+        return;
+      }
+
+      const { init } = declaration;
+      const declarationScope = sourceCode.getScope(declaration);
+
+      if (
+        init?.type === AST_NODE_TYPES.CallExpression &&
+        init.callee.type === AST_NODE_TYPES.Identifier &&
+        init.callee.name === "require" &&
+        init.arguments.length === 1 &&
+        init.arguments[0].type === AST_NODE_TYPES.Literal &&
+        init.arguments[0].value === "remeda" &&
+        isEmpty(ASTUtils.findVariable(declarationScope, "require")?.defs)
+      ) {
+        return "R.hasAtLeast";
+      }
+    }
 
     function isRemedaIsEmptyCall(
       node: TSESTree.Node,
@@ -112,6 +179,12 @@ export default ESLintUtils.RuleCreator(getDocsUrl)<Options, MessageIds>({
         node,
         messageId: "prefer-has-atleast",
         fix(fixer) {
+          const callee = getHasAtLeastCallee(node);
+
+          if (!callee) {
+            return null;
+          }
+
           const arrayText = sourceCode.getText(arrayNode);
           const arrayArgument =
             arrayNode.type === AST_NODE_TYPES.SequenceExpression
@@ -120,7 +193,7 @@ export default ESLintUtils.RuleCreator(getDocsUrl)<Options, MessageIds>({
 
           return fixer.replaceText(
             node,
-            `R.hasAtLeast(${arrayArgument}, ${targetNumber.toString()})`,
+            `${callee}(${arrayArgument}, ${targetNumber.toString()})`,
           );
         },
       });
